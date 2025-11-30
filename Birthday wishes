@@ -1,0 +1,158 @@
+// Global variables
+let audioContext;
+let analyser;
+let microphone;
+let blowDetected = false;
+let name = "Friend"; // Default name; can be customized
+let message = "Happy Birthday, [Name]! 🎉 May all your wishes come true."; // Default message
+const flames = document.querySelectorAll('#flame1, #flame2, #flame3, #flame4');
+const bgMusic = document.getElementById('bg-music');
+const muteButton = document.getElementById('mute-button');
+const blowButton = document.getElementById('blow-button');
+const shareButton = document.getElementById('share-button');
+const uploadButton = document.getElementById('upload-button');
+const photoUpload = document.getElementById('photo-upload');
+const photoFrame = document.getElementById('photo-frame');
+const uploadedPhoto = document.getElementById('uploaded-photo');
+
+// Initialize microphone for blow detection
+async function initMicrophone() {
+    try {
+        audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        analyser = audioContext.createAnalyser();
+        analyser.fftSize = 256;
+        const bufferLength = analyser.frequencyBinCount;
+        const dataArray = new Uint8Array(bufferLength);
+
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        microphone = audioContext.createMediaStreamSource(stream);
+        microphone.connect(analyser);
+
+        // Detect blow (loud sound)
+        function detectBlow() {
+            analyser.getByteFrequencyData(dataArray);
+            const average = dataArray.reduce((a, b) => a + b) / bufferLength;
+            if (average > 100 && !blowDetected) { // Threshold for blow
+                blowDetected = true;
+                handleBlow();
+            }
+            if (!blowDetected) requestAnimationFrame(detectBlow);
+        }
+        detectBlow();
+    } catch (err) {
+        console.log("Microphone access denied or unavailable. Using click fallback.");
+        blowButton.style.display = 'block';
+    }
+}
+
+// Handle blow action
+function handleBlow() {
+    // Extinguish flames with smoke effect
+    gsap.to(flames, { opacity: 0, duration: 0.5, ease: "power2.out" });
+    // Add smoke (simple particles)
+    for (let i = 0; i < 10; i++) {
+        const smoke = document.createElement('div');
+        smoke.style.position = 'absolute';
+        smoke.style.width = '10px';
+        smoke.style.height = '10px';
+        smoke.style.background = 'rgba(200, 200, 200, 0.5)';
+        smoke.style.borderRadius = '50%';
+        smoke.style.left = `${Math.random() * 300 + 50}px`;
+        smoke.style.top = '100px';
+        document.body.appendChild(smoke);
+        gsap.to(smoke, { y: -100, opacity: 0, duration: 2, ease: "power1.out", onComplete: () => smoke.remove() });
+    }
+
+    // Burst confetti and sparkles
+    confetti({ particleCount: 100, spread: 70, origin: { y: 0.6 } });
+    // Light particles (simple animation)
+    for (let i = 0; i < 20; i++) {
+        const particle = document.createElement('div');
+        particle.style.position = 'absolute';
+        particle.style.width = '5px';
+        particle.style.height = '5px';
+        particle.style.background = '#feca57';
+        particle.style.borderRadius = '50%';
+        particle.style.left = `${Math.random() * window.innerWidth}px`;
+        particle.style.top = `${Math.random() * window.innerHeight}px`;
+        document.body.appendChild(particle);
+        gsap.to(particle, { x: Math.random() * 200 - 100, y: Math.random() * 200 - 100, opacity: 0, duration: 1.5, ease: "power2.out", onComplete: () => particle.remove() });
+    }
+
+    // Cinematic transition (fade out cake, fade in message)
+    gsap.to('#cake-container', { opacity: 0, scale: 0.8, duration: 1, ease: "power2.inOut" });
+    gsap.to('#instruction', { opacity: 0, duration: 1 });
+    setTimeout(() => {
+        document.getElementById('message-container').style.display = 'block';
+        animateMessage();
+        shareButton.style.display = 'block';
+    }, 1000);
+}
+
+// Animate birthday message letter-by-letter with glow and parallax
+function animateMessage() {
+    const text = message.replace('[Name]', name);
+    const messageEl = document.getElementById('birthday-message');
+    messageEl.textContent = '';
+    let i = 0;
+    const interval = setInterval(() => {
+        if (i < text.length) {
+            messageEl.textContent += text[i];
+            gsap.fromTo(messageEl, { textShadow: '0 0 20px rgba(255, 255, 255, 1)' }, { textShadow: '0 0 10px rgba(255, 255, 255, 0.5)', duration: 0.5 });
+            i++;
+        } else {
+            clearInterval(interval);
+            // Subtle parallax on scroll (for desktop)
+            window.addEventListener('scroll', () => {
+                gsap.to(messageEl, { y: window.scrollY * 0.1, duration: 0.1 });
+            });
+        }
+    }, 100);
+}
+
+// Background music and mute
+bgMusic.volume = 0.3;
+bgMusic.play();
+muteButton.addEventListener('click', () => {
+    if (bgMusic.paused) {
+        bgMusic.play();
+        muteButton.textContent = '🔊 Mute Music';
+    } else {
+        bgMusic.pause();
+        muteButton.textContent = '🔇 Unmute Music';
+    }
+});
+
+// Photo upload
+uploadButton.addEventListener('click', () => photoUpload.click());
+photoUpload.addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (file) {
+        const reader = new FileReader();
+        reader.onload = () => {
+            uploadedPhoto.src = reader.result;
+            photoFrame.style.display = 'block';
+        };
+        reader.readAsDataURL(file);
+    }
+});
+
+// Share button (generates link with params)
+shareButton.addEventListener('click', () => {
+    const url = new URL(window.location);
+    url.searchParams.set('name', name);
+    url.searchParams.set('message', message);
+    navigator.clipboard.writeText(url.toString()).then(() => alert('Link copied to clipboard!'));
+});
+
+// Click fallback for blow
+blowButton.addEventListener('click', handleBlow);
+
+// Initialize on load
+window.addEventListener('load', () => {
+    initMicrophone();
+    // Check URL params for customization
+    const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.get('name')) name = urlParams.get('name');
+    if (urlParams.get('message')) message = urlParams.get('message');
+});
